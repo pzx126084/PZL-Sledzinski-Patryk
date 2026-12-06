@@ -50,3 +50,28 @@ Instrukcja uruchomienia:
 }
 
 ```
+
+## Uwierzytelnianie i autoryzacja
+
+### Zastosowany mechanizm
+Aplikacja wykorzystuje bezstanowe uwierzytelnianie oparte o tokeny **JWT (JSON Web Token)** w schemacie `Bearer`. Klucz podpisujący tokeny przechowywany jest bezpiecznie poza repozytorium przy użyciu mechanizmu .NET User Secrets (`Jwt:Key`).
+
+### Sposób uzyskania tokenu
+Token można uzyskać wysyłając żądanie `POST` na publiczny endpoint `/api/auth/login` z danymi uwierzytelniającymi w formacie JSON (`username` oraz `password`). W odpowiedzi serwer zwraca kod `200 OK` i wygenerowany token.
+
+### Sposób przesłania tokenu
+Uzyskany token należy dołączać do żądań w nagłówku HTTP `Authorization: Bearer <twoj_token_jwt>` lub wkleić w oknie **Authorize** w Swagger UI.
+
+### Zastosowane role i claims
+* `ClaimTypes.Name` – nazwa zalogowanego użytkownika,
+* `ClaimTypes.Role` – rola użytkownika (`Admin` lub `User`),
+* `Department` – dział pracownika (`IT` lub `Sales`).
+
+### Zastosowane polityki
+* `VerifiedEmployeePolicy` – wymaga posiadania claimu `Department` o wartości `IT`.
+
+### Przykładowe chronione endpointy
+* `POST /api/auth/login` – endpoint anonimowy (`[AllowAnonymous]`).
+* `GET /api/tasks` – wymaga poprawnego tokenu JWT (brak tokenu zwraca `401 Unauthorized`).
+* `POST /api/tasks` – wymaga polityki `VerifiedEmployeePolicy` (brak `Department=IT` zwraca `403 Forbidden`).
+* `DELETE /api/tasks/{id}` – wymaga roli `Admin` (brak roli zwraca `403 Forbidden`).
