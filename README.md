@@ -99,3 +99,35 @@ Aplikacja korzysta z interfejsu `ILogger<T>` oraz **structured logging** (szablo
 ### Zasady ochrony danych
 * **Bezpieczne komunikaty publiczne:** W przypadku błędu `500` klient otrzymuje wyłącznie ogólny komunikat (`"Wystąpił nieoczekiwany błąd serwera."`) bez zrzutu stosu (stack trace) ani szczegółów infrastruktury.
 * **Brak sekretów w logach:** Mechanizm logowania nie zapisuje haseł użytkowników, tokenów JWT ani kluczy kryptograficznych (`Jwt:Key`).
+
+## Integracja z usługą zewnętrzną
+
+### Przeznaczenie integracji
+Aplikacja TaskFlow integruje się z publicznym API Nager.Date ([https://date.nager.at/](https://date.nager.at/)), aby pobierać listę dni ustawowo wolnych od pracy dla wybranego roku i kraju. Pozwala to weryfikować, czy termin realizacji zadania przypada w dzień roboczy. Integracja nie przekazuje żadnych danych osobowych użytkowników.
+
+### Interfejs klienta
+Komunikację realizuje klasa HolidayApiClient implementująca interfejs IHolidayApiClient:
+- Task<IReadOnlyList<HolidayInfo>> GetHolidaysAsync(int year, string countryCode, CancellationToken cancellationToken = default)
+- Zewnętrzny obiekt PublicHolidayDto jest mapowany na wewnętrzny model domenowy HolidayInfo.
+
+### Sposób konfiguracji i timeout
+Klient rejestrowany jest w kontenerze DI jako Typed Client za pomocą IHttpClientFactory. Konfiguracja znajduje się w appsettings.json w sekcji ExternalServices:HolidayApi:
+- BaseUrl: adres bazowy API ([https://date.nager.at/](https://date.nager.at/)),
+- TimeoutSeconds: limit czasu żądania w sekundach (domyślnie 5),
+- UseMock: przełącznik trybu mocka (true/false).
+
+### Obsługiwane scenariusze błędów
+- 404 Not Found: zalogowanie ostrzeżenia i zwrócenie pustej kolekcji (np. dla nieistniejącego kodu kraju).
+- 429 Too Many Requests: rozpoznanie limitu zapytań, zalogowanie ostrzeżenia i rzucenie InvalidOperationException (status 429).
+- 500 / 503: zalogowanie błędu serwera zewnętrznego i rzucenie HttpRequestException (zwracane jako 502 Bad Gateway).
+- Timeout (TaskCanceledException): przechwycenie przekroczenia czasu oczekiwania, zalogowanie błędu i rzucenie TimeoutException (zwracane jako 504 Gateway Timeout).
+
+### Sposób uruchomienia mocka
+W pliku appsettings.json (lub appsettings.Development.json) należy ustawić:
+"ExternalServices": { "HolidayApi": { "UseMock": true } }
+Wywołanie endpointu /api/holidays/2026/ERR w trybie mocka symuluje niedostępność usługi zewnętrznej (503).
+
+### Sposób konfiguracji sekretu
+API Nager.Date nie wymaga klucza dostępu, ale klient wspiera opcjonalny nagłówek X-Api-Key. Klucz należy przechowywać poza repozytorium za pomocą .NET User Secrets:
+dotnet user-secrets set "ExternalServices:HolidayApi:ApiKey" "TWOJ_KLUCZ_API" --project src/DemoApp
+Wartość klucza nigdy nie trafia do repozytorium ani logów aplikacji.
