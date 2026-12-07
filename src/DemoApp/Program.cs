@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using DemoApp.Integrations.Holidays;
 using DemoApp.Middleware;
 using DemoApp.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -14,6 +15,30 @@ builder.Services.AddProblemDetails();
 
 builder.Services.AddControllers();
 builder.Services.AddSingleton<ITaskService, TaskService>();
+
+var useMock = builder.Configuration.GetValue<bool>("ExternalServices:HolidayApi:UseMock");
+if (useMock)
+{
+    builder.Services.AddScoped<IHolidayApiClient, MockHolidayApiClient>();
+}
+else
+{
+    var holidayBaseUrl = builder.Configuration["ExternalServices:HolidayApi:BaseUrl"] ?? "https://date.nager.at/";
+    var timeoutSeconds = builder.Configuration.GetValue<int>("ExternalServices:HolidayApi:TimeoutSeconds", 5);
+    var apiKey = builder.Configuration["ExternalServices:HolidayApi:ApiKey"];
+
+    builder.Services.AddHttpClient<IHolidayApiClient, HolidayApiClient>(client =>
+    {
+        client.BaseAddress = new Uri(holidayBaseUrl);
+        client.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
+
+        if (!string.IsNullOrWhiteSpace(apiKey))
+        {
+            client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
+        }
+    });
+}
+
 builder.Services.AddEndpointsApiExplorer();
 
 builder.Services.AddSwaggerGen(options =>
