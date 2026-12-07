@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using DemoApp.Exceptions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
@@ -12,25 +13,43 @@ namespace DemoApp.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly IConfiguration _config;
-    public AuthController(IConfiguration config) => _config = config;
+    private readonly ILogger<AuthController> _logger;
+
+    public AuthController(IConfiguration config, ILogger<AuthController> logger)
+    {
+        _config = config;
+        _logger = logger;
+    }
 
     /// <summary>
     /// Loguje użytkownika i zwraca token JWT.
     /// </summary>
     /// <response code="200">Zwraca wygenerowany token JWT</response>
+    /// <response code="400">Brak loginu lub hasła</response>
     /// <response code="401">Błędny login lub hasło</response>
     [AllowAnonymous]
     [HttpPost("login")]
     [ProducesResponseType(typeof(LoginResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public IActionResult Login([FromBody] LoginRequest request)
     {
+        if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
+            throw new BadRequestException("Nazwa użytkownika i hasło są wymagane.", "MISSING_CREDENTIALS");
+
         if (request.Username == "admin" && request.Password == "admin123")
+        {
+            _logger.LogInformation("Pomyślne logowanie użytkownika {Username} z rolą {Role}", request.Username, "Admin");
             return Ok(new LoginResponse(GenerateToken("admin", "Admin", "IT")));
+        }
 
         if (request.Username == "user" && request.Password == "user123")
+        {
+            _logger.LogInformation("Pomyślne logowanie użytkownika {Username} z rolą {Role}", request.Username, "User");
             return Ok(new LoginResponse(GenerateToken("user", "User", "Sales")));
+        }
 
+        _logger.LogWarning("Nieudana próba logowania dla użytkownika {Username}", request.Username);
         return Unauthorized("Nieprawidłowe dane logowania");
     }
 
