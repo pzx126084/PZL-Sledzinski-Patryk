@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Text;
+using DemoApp.Middleware;
 using DemoApp.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -6,6 +8,9 @@ using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddUserSecrets<Program>(optional: true);
+
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
 
 builder.Services.AddControllers();
 builder.Services.AddSingleton<ITaskService, TaskService>();
@@ -17,7 +22,7 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "TaskFlow API",
         Version = "v1",
-        Description = "API do zarządzania zadaniami z uwierzytelnianiem JWT"
+        Description = "API do zarządzania zadaniami z uwierzytelnianiem JWT i obsługą błędów Problem Details"
     });
 
     var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
@@ -70,6 +75,15 @@ builder.Services.AddAuthorization(options =>
 
 var app = builder.Build();
 
+app.UseExceptionHandler();
+
+app.Use(async (context, next) =>
+{
+    var traceId = Activity.Current?.Id ?? context.TraceIdentifier;
+    context.Response.Headers.Append("X-Trace-Id", traceId);
+    await next();
+});
+
 app.UseSwagger();
 app.UseSwaggerUI();
 
@@ -78,5 +92,5 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.MapGet("/api/minimal/tasks", (string? status, ITaskService service) => Results.Ok(service.GetAll(status))).AllowAnonymous();
-app.MapGet("/api/minimal/tasks/{id}", (int id, ITaskService service) => service.GetById(id) is { } task ? Results.Ok(task) : Results.NotFound()).RequireAuthorization();
+app.MapGet("/api/minimal/tasks/{id}", (int id, ITaskService service) => Results.Ok(service.GetById(id))).RequireAuthorization();
 app.Run();
