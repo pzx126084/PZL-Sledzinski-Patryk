@@ -105,3 +105,33 @@ Zewnętrzne zależności (np. `IHolidayService` oraz repozytoria w testach jedno
 - `POST /api/tasks` (konflikt danych) -> `409 Conflict`
 - `GET /api/tasks/{id}` (brak tokenu) -> `401 Unauthorized`
 - `DELETE /api/tasks/{id}` (brak wymaganej roli) -> `403 Forbidden`
+
+## Docker i CI/CD
+
+### Budowanie obrazu
+docker build -t taskflow:latest .
+
+### Uruchomienie kontenera
+docker run -d --name taskflow-app -p 8080:8080 -e ASPNETCORE_ENVIRONMENT=Development taskflow:latest
+
+### Porty i zmienne środowiskowe
+- **Port:** 8080
+- **Zmienne:** ASPNETCORE_ENVIRONMENT (np. Development), ASPNETCORE_URLS (http://+:8080)
+
+### Konfiguracja bazy danych
+Connection string przekazuje się z zewnątrz przez zmienną środowiskową ConnectionStrings__DefaultConnection. Brak sekretów w Dockerfile i repozytorium. Pipeline CI nie korzysta z produkcyjnej bazy danych.
+
+### Kroki pipeline CI (.github/workflows/ci.yml)
+1. Checkout kodu
+2. Setup .NET
+3. Restore pakietów
+4. Build (Release)
+5. Test (testy jednostkowe i integracyjne)
+6. Kontrola jakości (dotnet format --verify-no-changes)
+7. Docker build
+
+### Warunki quality gate
+Pipeline kończy się niepowodzeniem, jeśli aplikacja nie kompiluje się, którykolwiek test nie przechodzi, kod nie przechodzi weryfikacji formatowania lub obraz Docker nie może zostać zbudowany.
+
+### Diagnostyka nieudanego pipeline
+Wejdź w zakładkę Actions na GitHubie, kliknij nieudany run i rozwiń krok oznaczony ikoną X, aby sprawdzić log błędu.
