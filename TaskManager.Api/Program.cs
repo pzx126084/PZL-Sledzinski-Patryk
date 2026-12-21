@@ -1,41 +1,80 @@
+using TaskManager.Api.Repositories;
+using TaskManager.Api.Services;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddSingleton<ITaskRepository, InMemoryTaskRepository>();
+builder.Services.AddSingleton<IProjectRepository, InMemoryProjectRepository>();
+builder.Services.AddSingleton<IHolidayService, DefaultHolidayService>();
+builder.Services.AddSingleton<TaskService>();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
-
-var summaries = new[]
+app.MapGet("/api/tasks/{id:int}", (int id, HttpContext context, TaskService service) =>
 {
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
+    if (!SimpleAuth.IsAuthorized(context)) return Results.Unauthorized();
+    var task = service.GetById(id);
+    return task is null ? Results.NotFound() : Results.Ok(task);
+});
 
-app.MapGet("/weatherforecast", () =>
+app.MapPost("/api/tasks", (CreateTaskRequest request, HttpContext context, TaskService service) =>
 {
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast");
+    if (!SimpleAuth.IsAuthorized(context)) return Results.Unauthorized();
+    try
+    {
+        var result = service.CreateTask(request);
+        return Results.Created($"/api/tasks/{result.Task.Id}", result);
+    }
+    catch (ArgumentException exception)
+    {
+        return Results.BadRequest(new { error = exception.Message });
+    }
+    catch (KeyNotFoundException exception)
+    {
+        return Results.NotFound(new { error = exception.Message });
+    }
+    catch (InvalidOperationException exception)
+    {
+        return Results.Conflict(new { error = exception.Message });
+    }
+});
+
+app.MapDelete("/api/tasks/{id:int}", (int id, HttpContext context, TaskService service) =>
+{
+    if (!SimpleAuth.IsAuthorized(context)) return Results.Unauthorized();
+    if (!SimpleAuth.IsAuthorized(context, SimpleAuth.AdminRole)) return Results.StatusCode(StatusCodes.Status403Forbidden);
+    if (service.GetById(id) is null) return Results.NotFound();
+    service.Delete(id);
+    return Results.NoContent();
+});
 
 app.Run();
 
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
+static class SimpleAuth
 {
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
+    public const string AdminRole = "Admin";
+    private const string BearerPrefix = "Bearer ";
+    private const string AdminToken = "valid-admin-token";
+    private const string UserToken = "valid-user-token";
+
+    public static bool IsAuthorized(HttpContext context, string? requiredRole = null)
+    {
+        var authorizationHeader = context.Request.Headers.Authorization.ToString();
+        if (string.IsNullOrWhiteSpace(authorizationHeader) || !authorizationHeader.StartsWith(BearerPrefix))
+            return false;
+
+        var token = authorizationHeader[BearerPrefix.Length..].Trim();
+        if (requiredRole == AdminRole)
+            return token == AdminToken;
+
+        return token is AdminToken or UserToken;
+    }
 }
+
+public partial class Program { }
