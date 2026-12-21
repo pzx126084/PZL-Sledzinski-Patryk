@@ -65,3 +65,43 @@ erDiagram
         int TaskItemId FK
     }
 ```
+
+## Testy
+
+### Framework testowy
+- **xUnit** – główny framework do uruchamiania testów jednostkowych i integracyjnych.
+- **Moq** – tworzenie atrap (mock/stub) zależności zewnętrznych i repozytoriów.
+- **Microsoft.AspNetCore.Mvc.Testing** (`WebApplicationFactory`) – uruchamianie testowej instancji API w pamięci.
+- **Microsoft.EntityFrameworkCore.InMemory** – izolowana baza danych na potrzeby testów integracyjnych.
+
+### Rodzaje testów
+- **Testy jednostkowe (`TaskFlow.Tests/Unit`)** – weryfikacja logiki biznesowej serwisu `TaskService`, scenariuszy negatywnych, przypadków brzegowych (edge cases) oraz wyjątków.
+- **Testy integracyjne (`TaskFlow.Tests/Integration`)** – weryfikacja endpointów HTTP API, kodów odpowiedzi, konfliktów oraz autoryzacji/autentykacji.
+
+### Sposób uruchomienia
+Aby uruchomić wszystkie testy jednym poleceniem:
+```bash
+dotnet test
+```
+
+### Przygotowanie testowej bazy
+Baza danych jest izolowana od bazy produkcyjnej. Klasa `CustomWebApplicationFactory` podmienia kontekst `AppDbContext` na bazę w pamięci (`InMemoryDatabase`) i przed uruchomieniem testów czyści ją oraz ładuje kontrolowane dane testowe.
+
+### Mockowanie integracji
+Zewnętrzne zależności (np. `IHolidayService` oraz repozytoria w testach jednostkowych) są zastępowane obiektami mock z biblioteki `Moq`. Dzięki temu testy nie zależą od prawdziwych zewnętrznych API.
+
+### Najważniejsze scenariusze
+**Testy jednostkowe:**
+- `CreateTask_WithValidData_ShouldCreateTask` – poprawne utworzenie zadania (pozytywny).
+- `ChangeStatus_TodoToDone_ShouldSucceed` – dozwolona zmiana statusu (reguła biznesowa).
+- `ChangeStatus_DoneToTodo_ShouldFail` – zablokowana zmiana statusu `Done` -> `Todo` (negatywny / wyjątek).
+- `CreateTask_OnHoliday_ShouldReturnWarning` – ostrzeżenie przy tworzeniu zadania w święto (edge case / mock).
+- `CreateTask_WithInvalidProject_ShouldFail` – błąd przy nieistniejącym projekcie (negatywny / wyjątek).
+- `CreateTask_WithEmptyTitle_ShouldFail` – walidacja pustego tytułu (edge case).
+
+**Testy integracyjne API:**
+- `GET /api/tasks/{id}` -> `200 OK`
+- `GET /api/tasks/{id}` (brak zadania) -> `404 Not Found`
+- `POST /api/tasks` (konflikt danych) -> `409 Conflict`
+- `GET /api/tasks/{id}` (brak tokenu) -> `401 Unauthorized`
+- `DELETE /api/tasks/{id}` (brak wymaganej roli) -> `403 Forbidden`
