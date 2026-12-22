@@ -65,3 +65,73 @@ erDiagram
         int TaskItemId FK
     }
 ```
+
+## Testy
+
+### Framework testowy
+- **xUnit** – główny framework do uruchamiania testów jednostkowych i integracyjnych.
+- **Moq** – tworzenie atrap (mock/stub) zależności zewnętrznych i repozytoriów.
+- **Microsoft.AspNetCore.Mvc.Testing** (`WebApplicationFactory`) – uruchamianie testowej instancji API w pamięci.
+- **InMemoryTaskRepository / InMemoryProjectRepository – repozytoria w pamięci używane w aplikacji i testach.
+
+### Rodzaje testów
+- **Testy jednostkowe (`TaskFlow.Tests/Unit`)** – weryfikacja logiki biznesowej serwisu `TaskService`, scenariuszy negatywnych, przypadków brzegowych (edge cases) oraz wyjątków.
+- **Testy integracyjne (`TaskFlow.Tests/Integration`)** – weryfikacja endpointów HTTP API, kodów odpowiedzi, konfliktów oraz autoryzacji/autentykacji.
+
+### Sposób uruchomienia
+Aby uruchomić wszystkie testy jednym poleceniem:
+```bash
+dotnet test
+```
+
+### Przygotowanie testowej bazy
+Baza danych jest izolowana od bazy produkcyjnej. Klasa `CustomWebApplicationFactory` uruchamia aplikację w pamięci z repozytoriami `InMemoryTaskRepository` oraz `InMemoryProjectRepository`.
+
+### Mockowanie integracji
+Zewnętrzne zależności (np. `IHolidayService` oraz repozytoria w testach jednostkowych) są zastępowane obiektami mock z biblioteki `Moq`. Dzięki temu testy nie zależą od prawdziwych zewnętrznych API.
+
+### Najważniejsze scenariusze
+**Testy jednostkowe:**
+- `CreateTask_WithValidData_ShouldCreateTask` – poprawne utworzenie zadania (pozytywny).
+- `ChangeStatus_TodoToDone_ShouldSucceed` – dozwolona zmiana statusu (reguła biznesowa).
+- `ChangeStatus_DoneToTodo_ShouldFail` – zablokowana zmiana statusu `Done` -> `Todo` (negatywny / wyjątek).
+- `CreateTask_OnHoliday_ShouldReturnWarning` – ostrzeżenie przy tworzeniu zadania w święto (edge case / mock).
+- `CreateTask_WithInvalidProject_ShouldFail` – błąd przy nieistniejącym projekcie (negatywny / wyjątek).
+- `CreateTask_WithEmptyTitle_ShouldFail` – walidacja pustego tytułu (edge case).
+
+**Testy integracyjne API:**
+- `GET /api/tasks/{id}` -> `200 OK`
+- `GET /api/tasks/{id}` (brak zadania) -> `404 Not Found`
+- `POST /api/tasks` (konflikt danych) -> `409 Conflict`
+- `GET /api/tasks/{id}` (brak tokenu) -> `401 Unauthorized`
+- `DELETE /api/tasks/{id}` (brak wymaganej roli) -> `403 Forbidden`
+
+## Docker i CI/CD
+
+### Budowanie obrazu
+docker build -t taskflow:latest .
+
+### Uruchomienie kontenera
+docker run -d --name taskflow-app -p 8080:8080 -e ASPNETCORE_ENVIRONMENT=Development taskflow:latest
+
+### Porty i zmienne środowiskowe
+- **Port:** 8080
+- **Zmienne:** ASPNETCORE_ENVIRONMENT (np. Development), ASPNETCORE_URLS (http://+:8080)
+
+### Konfiguracja bazy danych
+Connection string przekazuje się z zewnątrz przez zmienną środowiskową ConnectionStrings__DefaultConnection. Brak sekretów w Dockerfile i repozytorium. Pipeline CI nie korzysta z produkcyjnej bazy danych.
+
+### Kroki pipeline CI (.github/workflows/ci.yml)
+1. Checkout kodu
+2. Setup .NET
+3. Restore pakietów
+4. Build (Release)
+5. Test (testy jednostkowe i integracyjne)
+6. Kontrola jakości (dotnet format --verify-no-changes)
+7. Docker build
+
+### Warunki quality gate
+Pipeline kończy się niepowodzeniem, jeśli aplikacja nie kompiluje się, którykolwiek test nie przechodzi, kod nie przechodzi weryfikacji formatowania lub obraz Docker nie może zostać zbudowany.
+
+### Diagnostyka nieudanego pipeline
+Wejdź w zakładkę Actions na GitHubie, kliknij nieudany run i rozwiń krok oznaczony ikoną X, aby sprawdzić log błędu.
