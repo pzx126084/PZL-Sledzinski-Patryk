@@ -4,7 +4,7 @@
 Repozytorium demonstracyjne przygotowane w ramach pierwszego zadania laboratoryjnego. Celem projektu jest potwierdzenie praktycznej znajomości podstawowego workflow systemu kontroli wersji Git, w tym pracy z gałęziami (branches), prowadzenia czytelnej historii zmian oraz realizacji procesu Pull Request i Code Review.
 
 ## Technologie
-* C# 12
+* C# 13
 * .NET 9.0
 * ASP.NET Core
 * Git & GitHub
@@ -22,8 +22,8 @@ Do pobrania i uruchomienia projektu wymagane są:
 
 Instrukcja uruchomienia:
 1. Sklonuj repozytorium: `git clone https://github.com/pzx126084/PZL-Sledzinski-Patryk.git`
-2. Zbuduj projekt: `dotnet build src/DemoApp/DemoApp.csproj`
-3. Uruchom aplikację: `dotnet run --project src/DemoApp/DemoApp.csproj`
+2. Zbuduj projekt: `dotnet build TaskManager.Api/TaskManager.Api.csproj`
+3. Uruchom aplikację: `dotnet run --project TaskManager.Api/TaskManager.Api.csproj`
 
 ## Model domenowy
 
@@ -72,7 +72,7 @@ erDiagram
 - **xUnit** – główny framework do uruchamiania testów jednostkowych i integracyjnych.
 - **Moq** – tworzenie atrap (mock/stub) zależności zewnętrznych i repozytoriów.
 - **Microsoft.AspNetCore.Mvc.Testing** (`WebApplicationFactory`) – uruchamianie testowej instancji API w pamięci.
-- **Microsoft.EntityFrameworkCore.InMemory** – izolowana baza danych na potrzeby testów integracyjnych.
+- **InMemoryTaskRepository / InMemoryProjectRepository – repozytoria w pamięci używane w aplikacji i testach.
 
 ### Rodzaje testów
 - **Testy jednostkowe (`TaskFlow.Tests/Unit`)** – weryfikacja logiki biznesowej serwisu `TaskService`, scenariuszy negatywnych, przypadków brzegowych (edge cases) oraz wyjątków.
@@ -85,7 +85,7 @@ dotnet test
 ```
 
 ### Przygotowanie testowej bazy
-Baza danych jest izolowana od bazy produkcyjnej. Klasa `CustomWebApplicationFactory` podmienia kontekst `AppDbContext` na bazę w pamięci (`InMemoryDatabase`) i przed uruchomieniem testów czyści ją oraz ładuje kontrolowane dane testowe.
+Baza danych jest izolowana od bazy produkcyjnej. Klasa `CustomWebApplicationFactory` uruchamia aplikację w pamięci z repozytoriami `InMemoryTaskRepository` oraz `InMemoryProjectRepository`.
 
 ### Mockowanie integracji
 Zewnętrzne zależności (np. `IHolidayService` oraz repozytoria w testach jednostkowych) są zastępowane obiektami mock z biblioteki `Moq`. Dzięki temu testy nie zależą od prawdziwych zewnętrznych API.
