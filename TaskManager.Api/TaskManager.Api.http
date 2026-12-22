@@ -1,6 +1,21 @@
 @TaskManager.Api_HostAddress = http://localhost:5048
 
-GET {{TaskManager.Api_HostAddress}}/weatherforecast/
+GET {{TaskManager.Api_HostAddress}}/api/tasks/1
+Authorization: Bearer valid-admin-token
 Accept: application/json
 
 ###
+
+POST {{TaskManager.Api_HostAddress}}/api/tasks
+Authorization: Bearer valid-admin-token
+Content-Type: application/json
+
+{
+  "title": "Nowe zadanie",
+  "projectId": 1
+}
+
+###
+
+DELETE {{TaskManager.Api_HostAddress}}/api/tasks/1
+Authorization: Bearer valid-admin-token

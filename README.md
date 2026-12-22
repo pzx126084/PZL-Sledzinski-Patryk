@@ -72,7 +72,7 @@ erDiagram
 - **xUnit** – główny framework do uruchamiania testów jednostkowych i integracyjnych.
 - **Moq** – tworzenie atrap (mock/stub) zależności zewnętrznych i repozytoriów.
 - **Microsoft.AspNetCore.Mvc.Testing** (`WebApplicationFactory`) – uruchamianie testowej instancji API w pamięci.
-- **InMemoryTaskRepository / InMemoryProjectRepository – repozytoria w pamięci używane w aplikacji i testach.
+- **InMemoryTaskRepository / InMemoryProjectRepository** – repozytoria w pamięci używane w aplikacji i testach.
 
 ### Rodzaje testów
 - **Testy jednostkowe (`TaskFlow.Tests/Unit`)** – weryfikacja logiki biznesowej serwisu `TaskService`, scenariuszy negatywnych, przypadków brzegowych (edge cases) oraz wyjątków.
@@ -135,3 +135,8 @@ Pipeline kończy się niepowodzeniem, jeśli aplikacja nie kompiluje się, któr
 
 ### Diagnostyka nieudanego pipeline
 Wejdź w zakładkę Actions na GitHubie, kliknij nieudany run i rozwiń krok oznaczony ikoną X, aby sprawdzić log błędu.
+
+## Autoryzacja (SimpleAuth)
+Endpointy `/api/tasks` wymagają nagłówka `Authorization: Bearer <token>`:
+- `valid-admin-token` – pełny dostęp (w tym `DELETE /api/tasks/{id}`)
+- `valid-user-token` – dostęp do odczytu i tworzenia zadań (`GET`, `POST`)
