@@ -140,3 +140,29 @@ Wejdź w zakładkę Actions na GitHubie, kliknij nieudany run i rozwiń krok ozn
 Endpointy `/api/tasks` wymagają nagłówka `Authorization: Bearer <token>`:
 - `valid-admin-token` – pełny dostęp (w tym `DELETE /api/tasks/{id}`)
 - `valid-user-token` – dostęp do odczytu i tworzenia zadań (`GET`, `POST`)
+
+## Architektura
+Projekt podzielony jest na dwa projekty w ramach rozwiązania `TaskManager.sln`:
+- `TaskManager.Api` – aplikacja ASP.NET Core (.NET 9), w której wydzielono encje (`Domain/Entities`), enumy (`Domain/Enums`), DTO (`DTOs`), repozytoria (`Repositories`) oraz logikę biznesową (`Services/TaskService.cs`). Endpointy wystawione są jako Minimal API w `Program.cs`.
+- `TaskFlow.Tests` – testy jednostkowe (`Unit`, z użyciem Moq) oraz integracyjne (`Integration`, z `WebApplicationFactory`).
+
+Zależności są wstrzykiwane przez kontener DI (`AddSingleton`).
+
+## Bezpieczeństwo
+- W aktualnej wersji w `main` zastosowano uproszczone uwierzytelnianie `SimpleAuth` (nagłówek `Authorization: Bearer <token>`), które sprawdza rolę użytkownika dla operacji usuwania (`401` bez tokenu, `403` dla zwykłego użytkownika).
+- W repozytorium i `Dockerfile` nie ma żadnych sekretów ani haseł do bazy danych.
+- Tokeny testowe (`valid-admin-token`, `valid-user-token`) służą wyłącznie do lokalnej demonstracji i testów integracyjnych.
+
+## Znane ograniczenia (Known Issues) i dalszy rozwój
+- **Trwałość danych:** aktualna wersja na `main` korzysta z repozytoriów w pamięci (`InMemoryTaskRepository`, `InMemoryProjectRepository`), więc po restarcie aplikacji dane wracają do stanu początkowego. Pełna obsługa bazy danych przez EF Core i migracje była realizowana w osobnym branchu/PR (#3).
+- **Autoryzacja:** uproszczone tokeny w `SimpleAuth` zamiast pełnego serwera JWT / ASP.NET Core Identity (osobny PR #6).
+- **Integracja z usługą świąt:** `DefaultHolidayService` sprawdza obecnie na sztywno jedną datę (25 grudnia) – docelowo integracja z zewnętrznym API (np. Nager.Date) i metody asynchroniczne (PR #8).
+- **Globalna obsługa błędów i logowanie:** w `POST /api/tasks` użyto lokalnego `try/catch`; docelowo warto wpiąć middleware `UseExceptionHandler` z `ProblemDetails` i `ILogger` (PR #7).
+- **Uruchomienie testów lokalnie:** projekt celuje w `net9.0`, więc na maszynach z samym .NET 8/10 testy uruchamia się z flagą `DOTNET_ROLL_FORWARD=Major dotnet test`.
+
+## Scenariusz demonstracji (na obronę)
+1. Uruchomienie aplikacji lokalnie (`dotnet run --project TaskManager.Api/TaskManager.Api.csproj`) lub pokazanie zbudowanego obrazu Docker (`docker build -t taskflow:latest .`).
+2. Wysłanie `GET /api/tasks/1` bez nagłówka `Authorization` -> odpowiedź `401 Unauthorized`.
+3. Wysłanie `DELETE /api/tasks/1` z tokenem `valid-user-token` -> odpowiedź `403 Forbidden`.
+4. Wysłanie `POST /api/tasks` z istniejącym tytułem `"Zadanie startowe"` -> odpowiedź `409 Conflict`.
+5. Uruchomienie testów (`dotnet test`) i pokazanie zielonego pipeline'u w zakładce **Actions** na GitHubie.
